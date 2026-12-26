@@ -10,8 +10,8 @@ adrian-services workflow. PR and commit summaries here need no ticket link.
   ES module: the page is opened from disk (file://), where module scripts are blocked. Exports via
   `module.exports` for the tests.
 - `test.js`: `node --test`. Covers lib.js only.
-- APIs: Gamma `events?slug=` (markets, prices, `startDate`) and CLOB `prices-history` (Yes token =
-  `clobTokenIds[0]`). Public, no key, CORS `*`.
+- APIs: Gamma `events?slug=` (markets, prices, `startDate`) and Data API `v2/prices-history` (Yes token =
+  `clobTokenIds[0]`; replaced CLOB `prices-history`, retired with a 410). Public, no key, CORS `*`.
 - Chart.js 4.4.1 from cdnjs with an SRI hash. Changing the version means changing the hash.
 
 ## Run and check
