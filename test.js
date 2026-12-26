@@ -57,16 +57,21 @@ test('pickMarkets: all resolved -> nothing shown', () => {
   assert.deepEqual(r, { shown: [], hidden: [], ladder: false });
 });
 
-test('change24h: current minus the point nearest 24h before the last point', () => {
-  const H = 3600, t0 = 1_800_000_000;
-  const hourly = Array.from({ length: 49 }, (_, i) => ({ t: t0 + i * H, p: i / 100 })); // 48h, +1pt/h
-  assert.ok(Math.abs(change24h(hourly, 0.5) - (0.5 - 0.24)) < 1e-9);
+test('change24h: current minus the price in effect 24h before now', () => {
+  const H = 3600, now = 1_800_000_000, ago = (h, p) => ({ t: now - h * H, p });
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
+  const hourly = Array.from({ length: 49 }, (_, i) => ago(48 - i, i / 100)); // 48h, +1pt/h
+  near(change24h(hourly, 0.5, now), 0.5 - 0.24);
   // 1d view: first point sits slightly under 24h back -> still used
-  const day = [{ t: t0 + 800, p: 0.3 }, { t: t0 + 86400, p: 0.4 }];
-  assert.ok(Math.abs(change24h(day, 0.4) - 0.1) < 1e-9);
+  near(change24h([ago(23.8, 0.3), ago(0, 0.4)], 0.4, now), 0.1);
+  // gap around 24h ago: the last price before it, even when the point after it is nearer
+  near(change24h([ago(40, 0.2), ago(23, 0.3), ago(0, 0.4)], 0.4, now), 0.2);
+  // quiet market: last trade 22h ago -> measured from now, not from that trade
+  near(change24h([ago(24, 0.5), ago(22, 0.51)], 0.51, now), 0.01);
+  near(change24h([ago(70, 0.0135)], 0.0135, now), 0);
   // history too short to reach 24h back
-  assert.equal(change24h([{ t: t0, p: 0.3 }, { t: t0 + 2 * H, p: 0.4 }], 0.4), null);
-  assert.equal(change24h([], 0.4), null);
+  assert.equal(change24h([ago(2, 0.3), ago(0, 0.4)], 0.4, now), null);
+  assert.equal(change24h([], 0.4, now), null);
 });
 
 test('startPoint: point nearest the range start; null when the market opened after it', () => {

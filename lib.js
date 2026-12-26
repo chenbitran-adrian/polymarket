@@ -36,11 +36,12 @@ function nearest(history, t) {
   return best;
 }
 
-// Current minus the point nearest 24h before the last one; null when history doesn't reach back that far (within 3h).
-function change24h(history, current) {
-  if (!history.length) return null;
-  const target = history[history.length - 1].t - 86400, best = nearest(history, target);
-  return Math.abs(best.t - target) > 3 * 3600 ? null : current - best.p;
+// Current minus the price 24h before nowSec. Quiet markets have gaps, so that is the last point at or before then
+// (the price still in effect); else the first point if it is within 3h after; else null (history too short).
+function change24h(history, current, nowSec) {
+  const target = nowSec - 86400;
+  const best = history.filter((h) => h.t <= target).pop() || history[0];
+  return !best || best.t - target > 3 * 3600 ? null : current - best.p;
 }
 
 // Price at the start of a range: the point nearest fromSec. Null when the market opened after fromSec

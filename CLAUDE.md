@@ -29,6 +29,8 @@ adrian-services workflow. PR and commit summaries here need no ticket link.
   add or remove, so a new default needs a new key name, seeded from the previous key's list so saved events survive.
 - Range-start bars use the market's `startDate`. A market that opened inside the range gets no earlier bar: its
   first price point is the 50/50 launch quote, not a trade.
+- History has gaps when a market is quiet, and can start mid-range. `history()` then adds the price in effect at the
+  range start (`as_of=`), and `change24h` uses the last price at or before 24h ago.
 - No = 1 − Yes. The No token's own history is not fetched.
 - The user reads the page with a screen reader. The text list under each chart must carry every number the
   chart shows.

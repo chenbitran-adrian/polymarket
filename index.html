@@ -87,12 +87,21 @@ async function getJSON(url) {
   if (!r.ok) throw new Error(`Polymarket API error ${r.status}`);
   return r.json();
 }
-const history = (token) =>
-  getJSON(`${DATA}/v2/prices-history?token_id=${token}&interval=${range}&bucket_seconds=${BUCKET[range]}`)
+async function history(token) {
+  const bucket = BUCKET[range], from = Math.floor(Date.now() / 1000) - SPAN[range];
+  const get = (q) => getJSON(`${DATA}/v2/prices-history?token_id=${token}&${q}`)
     .then((d) => d.data.map((h) => ({ t: h.timestamp, p: h.price })));
+  const points = await get(`interval=${range}&bucket_seconds=${bucket}`);
+  if (points.length && points[0].t <= from + bucket) return points;
+  // Quiet market: no point near the range start. Start with the price in effect then (none if it wasn't open yet).
+  const before = await get(`as_of=${from}`);
+  return [...before.map((h) => ({ t: from, p: h.p })), ...points];
+}
 // The price at the start of the selected range, or null for a market that opened inside it.
 // Computed once per fetch (not per redraw) so it stays consistent with the history it came from.
 const rangeStart = (m, hist) => startPoint(hist, Date.now() / 1000 - SPAN[range], m.opened);
+const toLine = (m, hist, color) =>
+  ({ m, hist, start: rangeStart(m, hist), change: change24h(hist, m.price, Date.now() / 1000), color });
 
 const pct = (p) => (p * 100).toFixed(1) + '%';
 const fmt = (ms, opts) => new Date(ms).toLocaleString([], opts);
@@ -110,7 +119,7 @@ Chart.Interaction.modes.eachNearest = (chart, e) => {
   });
 };
 
-// lines = [{m: market from pickMarkets, hist: [{t, p}], start: rangeStart point or null, color}];
+// lines = [{m: market from pickMarkets, hist: [{t, p}], start: rangeStart point or null, change: Yes 24h change or null, color}];
 // val maps a Yes price to the side shown.
 function lineChart(canvas, lines, val) {
   return new Chart(canvas, {
@@ -243,9 +252,7 @@ async function renderEvent(slug) {
     const histories = await Promise.all(shown.map((m) => history(m.token).catch(() => (failed++, []))));
     if (stale()) return;
     // Bars identify dates by their axis label, so ladder lines need no color.
-    const lines = shown.map((m, i) => ({
-      m, hist: histories[i], start: rangeStart(m, histories[i]), color: ladder ? null : CATEGORICAL[i] || MUTED,
-    }));
+    const lines = shown.map((m, i) => toLine(m, histories[i], ladder ? null : CATEGORICAL[i] || MUTED));
     const hiddenButtons = [];
 
     // Yes/No switch, added only once it works (after the data is in).
@@ -261,8 +268,8 @@ async function renderEvent(slug) {
       canvas.setAttribute('aria-label', `Chart: ${ev.title}, showing ${no ? 'No' : 'Yes'} — current values are listed below it`);
       chart?.destroy();
       chart = (ladder ? barChart : lineChart)(canvas, lines, val);
-      list.replaceChildren(...lines.map(({ m, hist, start, color }) => {
-        const c = change24h(hist.map((h) => ({ t: h.t, p: val(h.p) })), val(m.price));
+      list.replaceChildren(...lines.map(({ m, hist, start, change, color }) => {
+        const c = change != null && no ? -change : change; // No moves opposite to Yes
         const d = c == null ? 0 : Math.round(c * 1000) / 10; // -0.04 -> +0.0, not -0.0
         const li = document.createElement('li');
         li.innerHTML = '<i aria-hidden="true"></i><b></b> <span></span>';
@@ -310,7 +317,7 @@ async function renderEvent(slug) {
             msg.textContent = `Couldn't load ${m.label}. Try again.`;
             return;
           }
-          lines.push({ m, hist, start: rangeStart(m, hist), color: ladder ? null : CATEGORICAL[lines.length] || MUTED });
+          lines.push(toLine(m, hist, ladder ? null : CATEGORICAL[lines.length] || MUTED));
           if (ladder) lines.sort((p, q) => p.m.endDate.localeCompare(q.m.endDate));
           hiddenButtons.splice(hiddenButtons.findIndex(([hb]) => hb === b), 1);
           const next = b.nextElementSibling || b.previousElementSibling; // keep keyboard focus nearby
